@@ -322,6 +322,48 @@ body, html {
     }
 }
 
+/* CENTER HUD: POSTER DETAIL INTERACTION PROMPT */
+#hud-poster-prompt {
+    position: absolute;
+    top: calc(50% + 68px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    align-items: center;
+    padding: 7px 20px;
+    background: rgba(0, 20, 35, 0.82);
+    border: 1.5px solid #00e5ff;
+    border-radius: 4px;
+    box-shadow: 0 0 16px rgba(0, 229, 255, 0.5), inset 0 0 10px rgba(0, 229, 255, 0.25);
+    pointer-events: none;
+    z-index: 18;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    animation: posterPromptPulse 0.8s ease-in-out infinite alternate;
+}
+
+#hud-poster-prompt-text {
+    font-family: 'Orbitron', 'Share Tech Mono', monospace, sans-serif;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 1.8px;
+    color: #00e5ff;
+    text-shadow: 0 0 8px #00e5ff, 0 0 16px rgba(0, 229, 255, 0.8);
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+@keyframes posterPromptPulse {
+    0% {
+        box-shadow: 0 0 12px rgba(0, 229, 255, 0.4), inset 0 0 8px rgba(0, 229, 255, 0.2);
+        border-color: rgba(0, 229, 255, 0.7);
+    }
+    100% {
+        box-shadow: 0 0 22px rgba(0, 229, 255, 0.85), inset 0 0 14px rgba(0, 229, 255, 0.45);
+        border-color: #00e5ff;
+    }
+}
+
 /* 4. LOWER-RIGHT: LASER ENERGY PANEL (320px x 82px) */
 #hud-energy-panel {
     bottom: 25px;
@@ -637,6 +679,15 @@ body, html {
         bottom: auto;
         transform: translateX(-50%) scale(0.85);
         transform-origin: center top;
+    }
+    #hud-poster-prompt {
+        top: calc(50% + 64px);
+        left: 50%;
+        right: auto;
+        bottom: auto;
+        transform: translateX(-50%) scale(0.85);
+        transform-origin: center top;
+        pointer-events: auto;
     }
     #hud-energy-panel {
         transform: scale(0.68);
