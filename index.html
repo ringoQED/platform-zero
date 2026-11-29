@@ -76,6 +76,11 @@
             <span id="hud-charging-text">Charging ...</span>
         </div>
 
+        <!-- Center: Poster Detail Interaction Prompt -->
+        <div id="hud-poster-prompt">
+            <span id="hud-poster-prompt-text">Shift + Left Click for detail</span>
+        </div>
+
         <!-- 3. Left Side Holographic Telemetry Feed -->
         <div id="hud-telemetry-left" class="hud-telemetry">
             <svg class="hud-panel-svg" viewBox="0 0 135 240" preserveAspectRatio="none">
@@ -426,6 +431,8 @@
         const particles = [];
         const bulletMarks = [];
         let audioCtx = null;
+        let crosshairRaycaster = null;
+        let currentHoveredPosterUrl = null;
 
         function createTerrazzoTexture() {
             const canvas = document.createElement('canvas');
@@ -1355,6 +1362,9 @@
             setupMobileControls();
             updateLaserEnergyUI();
 
+            crosshairRaycaster = new THREE.Raycaster();
+            crosshairRaycaster.far = 70.0;
+
             window.addEventListener('resize', onWindowResize);
 
             animate();
@@ -2204,76 +2214,111 @@
             const posterConfigs = [
                 // 1. Right wing (right side of the elevator, facing +Z, right is -X):
                 // Elevator opening is at x in [-6.8, -5.2]. Evenly spaced at x = -10.0, -14.0, -18.0 (4.0m center-to-center)
-                { file: 'image/poster_01.jpg', posX: -10.0, width: 1.30, height: 1.75 },
-                { file: 'image/poster_02.jpg', posX: -14.0, width: 1.30, height: 1.75 },
-                { file: 'image/poster_03.jpg', posX: -18.0, width: 1.30, height: 1.75 },
+                { file: 'image/poster_01.jpg', posX: -10.0, width: 1.30, height: 1.75, youtubeUrl: 'https://youtu.be/tt1UzZm8h7Y?si=UlYX9Toq8HOQc-5S' },
+                { file: 'image/poster_02.jpg', posX: -14.0, width: 1.30, height: 1.75, youtubeUrl: 'https://youtu.be/tt1UzZm8h7Y?si=UlYX9Toq8HOQc-5S' },
+                { file: 'image/poster_03.jpg', posX: -18.0, width: 1.30, height: 1.75, youtubeUrl: 'https://youtu.be/tt1UzZm8h7Y?si=UlYX9Toq8HOQc-5S' },
 
                 // 2. Left wing (left side of the exit, facing +Z, left is +X):
                 // Exit opening is at x in [-1.5, 1.5]. Evenly spaced at x = 5.0, 9.0, 13.0 (4.0m center-to-center)
-                { file: 'image/poster_04.jpg', posX: 5.0, width: 1.30, height: 1.75 },
-                { file: 'image/poster_05.jpg', posX: 9.0, width: 1.30, height: 1.75 },
-                { file: 'image/poster_06.jpg', posX: 13.0, width: 1.30, height: 1.75 }
+                { file: 'image/poster_04.jpg', posX: 5.0, width: 1.30, height: 1.75, youtubeUrl: 'https://youtu.be/om0aoaxP71s?si=F0M1QFST7o3KLMfY' },
+                { file: 'image/poster_05.jpg', posX: 9.0, width: 1.30, height: 1.75, youtubeUrl: 'https://youtu.be/om0aoaxP71s?si=F0M1QFST7o3KLMfY' },
+                { file: 'image/poster_06.jpg', posX: 13.0, width: 1.30, height: 1.75, youtubeUrl: 'https://youtu.be/om0aoaxP71s?si=F0M1QFST7o3KLMfY' }
             ];
 
-            posterConfigs.forEach((cfg) => {
-                const posterGroup = new THREE.Group();
+            // Walls to place the posters on:
+            // 1. Entrance wall: z = 49.50, facing -Z toward station interior (rotation.y = Math.PI)
+            // 2. Far end wall: z = -49.50, facing +Z toward station interior (rotation.y = 0)
+            const walls = [
+                { zPos: 49.46, rotY: Math.PI, lightZ: 48.9 },
+                { zPos: -49.46, rotY: 0, lightZ: -48.9 }
+            ];
 
-                const frameWidth = cfg.width + frameBorder * 2;
-                const frameHeight = cfg.height + frameBorder * 2;
+            walls.forEach((wall) => {
+                posterConfigs.forEach((cfg) => {
+                    const posterGroup = new THREE.Group();
 
-                // 1. Silver Frame Backing Box
-                const frameBackGeo = new THREE.BoxGeometry(frameWidth, frameHeight, frameDepth);
-                const frameBack = new THREE.Mesh(frameBackGeo, silverFrameMat);
-                posterGroup.add(frameBack);
-                interactableMeshes.push(frameBack);
+                    const frameWidth = cfg.width + frameBorder * 2;
+                    const frameHeight = cfg.height + frameBorder * 2;
 
-                // 2. Beveled Silver Outer Border Moldings
-                const topBottomBarGeo = new THREE.BoxGeometry(frameWidth, frameBorder, 0.025);
-                const sideBarGeo = new THREE.BoxGeometry(frameBorder, cfg.height, 0.025);
+                    // 1. Silver Frame Backing Box
+                    const frameBackGeo = new THREE.BoxGeometry(frameWidth, frameHeight, frameDepth);
+                    const frameBack = new THREE.Mesh(frameBackGeo, silverFrameMat);
+                    if (cfg.youtubeUrl) {
+                        frameBack.userData.youtubeUrl = cfg.youtubeUrl;
+                    }
+                    posterGroup.add(frameBack);
+                    interactableMeshes.push(frameBack);
 
-                const topBar = new THREE.Mesh(topBottomBarGeo, silverFrameMat);
-                topBar.position.set(0, (cfg.height + frameBorder) / 2, 0.015);
-                posterGroup.add(topBar);
+                    // 2. Beveled Silver Outer Border Moldings
+                    const topBottomBarGeo = new THREE.BoxGeometry(frameWidth, frameBorder, 0.025);
+                    const sideBarGeo = new THREE.BoxGeometry(frameBorder, cfg.height, 0.025);
 
-                const bottomBar = new THREE.Mesh(topBottomBarGeo, silverFrameMat);
-                bottomBar.position.set(0, -(cfg.height + frameBorder) / 2, 0.015);
-                posterGroup.add(bottomBar);
+                    const topBar = new THREE.Mesh(topBottomBarGeo, silverFrameMat);
+                    topBar.position.set(0, (cfg.height + frameBorder) / 2, 0.015);
+                    if (cfg.youtubeUrl) {
+                        topBar.userData.youtubeUrl = cfg.youtubeUrl;
+                    }
+                    posterGroup.add(topBar);
+                    interactableMeshes.push(topBar);
 
-                const leftBar = new THREE.Mesh(sideBarGeo, silverFrameMat);
-                leftBar.position.set((cfg.width + frameBorder) / 2, 0, 0.015);
-                posterGroup.add(leftBar);
+                    const bottomBar = new THREE.Mesh(topBottomBarGeo, silverFrameMat);
+                    bottomBar.position.set(0, -(cfg.height + frameBorder) / 2, 0.015);
+                    if (cfg.youtubeUrl) {
+                        bottomBar.userData.youtubeUrl = cfg.youtubeUrl;
+                    }
+                    posterGroup.add(bottomBar);
+                    interactableMeshes.push(bottomBar);
 
-                const rightBar = new THREE.Mesh(sideBarGeo, silverFrameMat);
-                rightBar.position.set(-(cfg.width + frameBorder) / 2, 0, 0.015);
-                posterGroup.add(rightBar);
+                    const leftBar = new THREE.Mesh(sideBarGeo, silverFrameMat);
+                    leftBar.position.set((cfg.width + frameBorder) / 2, 0, 0.015);
+                    if (cfg.youtubeUrl) {
+                        leftBar.userData.youtubeUrl = cfg.youtubeUrl;
+                    }
+                    posterGroup.add(leftBar);
+                    interactableMeshes.push(leftBar);
 
-                // 3. Poster Artwork (loaded as sRGB texture, basic material for vibrant backlit lightbox look)
-                const texture = textureLoader.load(cfg.file);
-                texture.encoding = THREE.sRGBEncoding;
+                    const rightBar = new THREE.Mesh(sideBarGeo, silverFrameMat);
+                    rightBar.position.set(-(cfg.width + frameBorder) / 2, 0, 0.015);
+                    if (cfg.youtubeUrl) {
+                        rightBar.userData.youtubeUrl = cfg.youtubeUrl;
+                    }
+                    posterGroup.add(rightBar);
+                    interactableMeshes.push(rightBar);
 
-                const posterMat = new THREE.MeshBasicMaterial({
-                    map: texture
+                    // 3. Poster Artwork (loaded as sRGB texture, basic material for vibrant backlit lightbox look)
+                    const texture = textureLoader.load(cfg.file);
+                    texture.encoding = THREE.sRGBEncoding;
+
+                    const posterMat = new THREE.MeshBasicMaterial({
+                        map: texture
+                    });
+                    const posterPlaneGeo = new THREE.PlaneGeometry(cfg.width, cfg.height);
+                    const posterMesh = new THREE.Mesh(posterPlaneGeo, posterMat);
+                    posterMesh.position.set(0, 0, 0.021); // Flush slightly in front of frame face
+                    if (cfg.youtubeUrl) {
+                        posterMesh.userData.youtubeUrl = cfg.youtubeUrl;
+                    }
+                    posterGroup.add(posterMesh);
+                    interactableMeshes.push(posterMesh);
+
+                    if (cfg.youtubeUrl) {
+                        posterGroup.userData.youtubeUrl = cfg.youtubeUrl;
+                    }
+
+                    // Position on wall
+                    posterGroup.position.set(cfg.posX, 1.85, wall.zPos);
+                    posterGroup.rotation.y = wall.rotY;
+                    scene.add(posterGroup);
+
+                    // Wall collider for the frame
+                    const frameBox = new THREE.Box3().setFromObject(posterGroup);
+                    colliders.push(frameBox);
+
+                    // Subtle gallery downlight illuminating the poster and silver frame
+                    const spotLight = new THREE.PointLight(0xfff5ea, 0.55, 5.0);
+                    spotLight.position.set(cfg.posX, 2.95, wall.lightZ);
+                    scene.add(spotLight);
                 });
-                const posterPlaneGeo = new THREE.PlaneGeometry(cfg.width, cfg.height);
-                const posterMesh = new THREE.Mesh(posterPlaneGeo, posterMat);
-                posterMesh.position.set(0, 0, 0.021); // Flush slightly in front of frame face
-                posterGroup.add(posterMesh);
-                interactableMeshes.push(posterMesh);
-
-                // Position on entrance wall: wall is at z = 49.50, frame placed at z = 49.46.
-                // Rotated 180 degrees (Math.PI) to face into the station hall (-Z direction towards player)
-                posterGroup.position.set(cfg.posX, 1.85, 49.46);
-                posterGroup.rotation.y = Math.PI;
-                scene.add(posterGroup);
-
-                // Wall collider for the frame
-                const frameBox = new THREE.Box3().setFromObject(posterGroup);
-                colliders.push(frameBox);
-
-                // Subtle gallery downlight illuminating the poster and silver frame
-                const spotLight = new THREE.PointLight(0xfff5ea, 0.55, 5.0);
-                spotLight.position.set(cfg.posX, 2.95, 48.9);
-                scene.add(spotLight);
             });
         }
 
@@ -2488,10 +2533,20 @@
             document.addEventListener('keydown', onKeyDown);
             document.addEventListener('keyup', onKeyUp);
 
-            // Left Mouse Click triggers rifle laser firing (desktop)
+            // Left Mouse Click triggers rifle laser firing (desktop) or Shift+Click for poster detail
             document.addEventListener('mousedown', function (event) {
-                if (controls.isLocked && event.button === 0) {
-                    shootRifle();
+                if (event.button === 0) {
+                    if (event.shiftKey && currentHoveredPosterUrl) {
+                        event.preventDefault();
+                        window.open(currentHoveredPosterUrl, '_blank');
+                        if (controls && controls.isLocked) {
+                            controls.unlock();
+                        }
+                        return;
+                    }
+                    if (controls.isLocked) {
+                        shootRifle();
+                    }
                 }
             });
         }
@@ -2870,20 +2925,26 @@
 
             updateEnemy(delta, camera);
 
-            // Glass Batteries subtle rotation
-            for (let i = 0; i < glassBatteries.length; i++) {
-                const bat = glassBatteries[i];
-                if (bat.inner && bat.group && bat.group.parent) {
-                    bat.inner.rotation.y += delta * 1.2;
+            // Crosshair hover detection for interactive poster detail prompt
+            let hoveredPoster = null;
+            if (controls.isLocked || (isMobile && window.gameStarted)) {
+                if (crosshairRaycaster) {
+                    crosshairRaycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+                    const intersects = crosshairRaycaster.intersectObjects(interactableMeshes, false);
+                    if (intersects.length > 0 && intersects[0].object) {
+                        const hitObj = intersects[0].object;
+                        const url = (hitObj.userData && hitObj.userData.youtubeUrl) ||
+                            (hitObj.parent && hitObj.parent.userData && hitObj.parent.userData.youtubeUrl);
+                        if (url) {
+                            hoveredPoster = url;
+                        }
+                    }
                 }
             }
-
-            // Medikits subtle rotation
-            for (let i = 0; i < medikits.length; i++) {
-                const med = medikits[i];
-                if (med.inner && med.group && med.group.parent) {
-                    med.inner.rotation.y += delta * 1.2;
-                }
+            currentHoveredPosterUrl = hoveredPoster;
+            const posterPromptEl = document.getElementById('hud-poster-prompt');
+            if (posterPromptEl) {
+                posterPromptEl.style.display = hoveredPoster ? 'flex' : 'none';
             }
 
             // Update Time Passed (minutes:seconds since game starts, stops when player dies)
